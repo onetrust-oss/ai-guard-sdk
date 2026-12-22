@@ -104,9 +104,17 @@ class ClassificationRedactor:
             if action.kind == RedactKind.BLOCK:
                 return Redaction(actions=[action], text="")
             elif action.kind == RedactKind.REDACT:
-                if match.start < len(result_chars) and match.end <= len(result_chars):
-                    for i in range(match.start, match.end):
-                        result_chars[i] = self._policy.redactor
+                # A match can reach past the text when the classification was
+                # produced for a different slice. Mask the part that overlaps
+                # instead of skipping the match, and only report the action
+                # when characters were actually masked.
+                start = max(match.start, 0)
+                end = min(match.end, len(result_chars))
+                if start >= end:
+                    continue
+
+                for i in range(start, end):
+                    result_chars[i] = self._policy.redactor
 
                 if action not in applied_actions:
                     applied_actions.append(action)

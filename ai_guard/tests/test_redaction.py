@@ -360,6 +360,64 @@ class TestClassificationRedactor(unittest.TestCase):
             all(action.kind != RedactKind.NONE for action in redact.actions)
         )
 
+    @staticmethod
+    def _phone_redaction(text: str, start: int, end: int) -> Redaction:
+        policy = RedactPolicy(
+            actions=[
+                RedactAction(kind=RedactKind.REDACT, classifier="US_PHONE_NUMBER")
+            ],
+            default=RedactKind.NONE,
+            redactor="*",
+        )
+        classification = ClassificationResponse.from_dict(
+            {
+                "context": None,
+                "matches": [
+                    {
+                        "start": start,
+                        "end": end,
+                        "confidence": 100,
+                        "text": "321-507-0525",
+                        "classifier": "US_PHONE_NUMBER",
+                    }
+                ],
+            }
+        )
+        return ClassificationRedactor(policy=policy).redact(
+            text=text, classification=classification
+        )
+
+    def test_match_running_past_text_masks_overlap(self):
+        # The match is 4 characters longer than the text it is applied to.
+        redact = self._phone_redaction("Call me at 321-507-", start=11, end=23)
+
+        self.assertEqual(redact.text, "Call me at ********")
+        self.assertEqual(
+            redact.actions,
+            [RedactAction(kind=RedactKind.REDACT, classifier="US_PHONE_NUMBER")],
+        )
+
+    def test_match_entirely_outside_text_is_not_reported(self):
+        redact = self._phone_redaction("Call me", start=11, end=23)
+
+        self.assertEqual(redact.text, "Call me")
+        self.assertEqual(redact.actions, [])
+
+    def test_negative_start_is_clamped_to_text_start(self):
+        redact = self._phone_redaction("abcdef", start=-2, end=3)
+
+        self.assertEqual(redact.text, "***def")
+        self.assertEqual(
+            redact.actions,
+            [RedactAction(kind=RedactKind.REDACT, classifier="US_PHONE_NUMBER")],
+        )
+
+    def test_empty_match_is_not_reported(self):
+        redact = self._phone_redaction("abcdef", start=3, end=3)
+
+        self.assertEqual(redact.text, "abcdef")
+        self.assertEqual(redact.actions, [])
+
 
 class TestRedaction(unittest.TestCase):
     def test_repr_with_multiple_actions(self):
