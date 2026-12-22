@@ -407,6 +407,10 @@ class TestClassificationRedactor(unittest.TestCase):
         redact = self._phone_redaction("abcdef", start=-2, end=3)
 
         self.assertEqual(redact.text, "***def")
+        self.assertEqual(
+            redact.actions,
+            [RedactAction(kind=RedactKind.REDACT, classifier="US_PHONE_NUMBER")],
+        )
 
     def test_empty_match_is_not_reported(self):
         redact = self._phone_redaction("abcdef", start=3, end=3)
